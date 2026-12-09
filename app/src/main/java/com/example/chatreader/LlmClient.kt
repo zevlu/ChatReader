@@ -61,9 +61,16 @@ object LlmClient {
 
     private fun base() = endpointOverride?.base ?: BuildConfig.IAI_BASE
     private fun key() = endpointOverride?.key ?: BuildConfig.IAI_KEY
-    private fun model() = endpointOverride?.model?.ifBlank { null } ?: MODEL
+    /** 2026-12-02：local.properties 可以設 IAI_MODEL 換模型（例如 qwen3.8 掛掉時）；沒設就用 MODEL */
+    private fun model() = endpointOverride?.model?.ifBlank { null } ?: BuildConfig.IAI_MODEL.ifBlank { MODEL }
 
     fun isConfigured() = base().isNotBlank() && key().isNotBlank()
+
+    /**
+     * 2026-12-06：有些模型（eric51 的 gpt 系列、eric49 的 inkling）不接受 chat_template_kwargs，
+     * 會回 400／500。遇到一次就記住，之後這個 App 執行期間都不送（換模型重開 App 就會重新判斷）。
+     */
+    @Volatile private var skipTemplateKwargs = false
 
     /**
      * 送出一次對話，回傳 AI 的回答（已去掉頭尾空白）。
@@ -93,7 +100,8 @@ object LlmClient {
             }
         }
         Log.i(TAG, "連同 ${images.size} 張圖片送出（共約 ${images.sumOf { it.length } / 1024} KB）")
-        return post(system, content, temperature, thinking, readTimeoutMs = 60_000)
+        // 2026-12-06：正常幾秒就回來，偶爾伺服器卡住才會很久 → 等 30 秒，逾時自動重試一次（最多約 60 秒）
+        return post(system, content, temperature, thinking, readTimeoutMs = 30_000)
     }
 
     /** 把圖片縮到最長邊 maxSide 以內，存成 JPEG，回傳 base64（不含 data: 開頭） */
@@ -109,7 +117,7 @@ object LlmClient {
     }
 
     /** userContent 可以是字串（只有文字）或 JSONArray（文字＋圖片） */
-    private fun post(system: String, userContent: Any, temperature: Double, thinking: Boolean, readTimeoutMs: Int): String {
+    private fun post(system: String, userContent: Any, temperature: Double, thinking: Boolean, readTimeoutMs: Int, attempt: Int = 0): String {
         if (!isConfigured()) {
             throw LlmException("沒有設定 IAI_BASE／IAI_KEY：請在 local.properties 加上後按 Sync，再重新安裝")
         }
@@ -120,7 +128,7 @@ object LlmClient {
                 put(JSONObject().put("role", "system").put("content", system))
                 put(JSONObject().put("role", "user").put("content", userContent))
             })
-            if (!thinking) put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+            if (!thinking && !skipTemplateKwargs) put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
         }
 
         val url = URL(base().trimEnd('/') + "/chat/completions")
@@ -137,6 +145,14 @@ object LlmClient {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299 && !thinking && !skipTemplateKwargs &&
+                (code == 400 || code == 500) && text.contains("chat_template_kwargs")
+            ) {
+                Log.i(TAG, "模型 ${model()} 不接受 chat_template_kwargs，之後都不送，重試一次")
+                skipTemplateKwargs = true
+                conn.disconnect()
+                return post(system, userContent, temperature, thinking, readTimeoutMs, attempt)
+            }
             if (code !in 200..299) {
                 Log.w(TAG, "HTTP $code：$text")
                 throw LlmException("伺服器回應 HTTP $code：${text.take(300)}")
@@ -153,7 +169,12 @@ object LlmClient {
         } catch (e: java.net.ConnectException) {
             throw LlmException("連不到 AI 伺服器 ${url.host}:${url.port}（用 DGX 時要先接 USB 並執行 adb reverse）")
         } catch (e: SocketTimeoutException) {
-            throw LlmException("連線逾時（超過 ${readTimeoutMs / 1000} 秒）")
+            if (attempt == 0) {
+                Log.w(TAG, "等了 ${readTimeoutMs / 1000} 秒沒有回應，自動重試一次")
+                conn.disconnect()
+                return post(system, userContent, temperature, thinking, readTimeoutMs, attempt = 1)
+            }
+            throw LlmException("連線逾時（試了兩次，每次 ${readTimeoutMs / 1000} 秒）")
         } finally {
             conn.disconnect()
         }

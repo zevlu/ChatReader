@@ -124,8 +124,9 @@ object CompanionActions {
         val pkg = root.packageName?.toString()
         val source = if (pkg == FriendBubble.INSTAGRAM) "Instagram" else "Facebook"
         val text = ScreenTools.visibleText(root)
-        ScreenTools.dumpForDebug(service, root, text)
-        Log.i(TAG, "讀到 ${text.length} 字（存在 fb_text.txt）")
+        // 節點樹在呼叫 AI 之前就存好：AI 失敗也拿得到（存在 fb_dumps/<時間>_tree.txt）
+        val stamp = ScreenTools.dumpForDebug(service, root, text)
+        Log.i(TAG, "讀到 ${text.length} 字（存在 fb_text.txt，另存 $stamp）")
         work(service, "小精靈在看…（約 5～15 秒）") {
             // 截圖前先把泡泡藏起來，免得擋到畫面
             main.post { FriendBubble.setVisible(false) }
@@ -136,6 +137,8 @@ object CompanionActions {
                 main.post { FriendBubble.setVisible(true) }
             }
             if (shot == null) Log.w(TAG, "截圖失敗，只用文字")
+            // 原解析度截圖和節點樹存在一起，之後拿來對照照片的位置
+            if (shot != null && stamp != null) ScreenTools.saveShot(service, stamp, shot)
             val b64 = shot?.let { LlmClient.encodeJpeg(it, maxSide = 1280, quality = 75) }
             val found = FriendBrain.scanProfile(text, b64)
             if (found.facts.isEmpty() && found.events.isEmpty() && found.icebreakers.isEmpty()) {

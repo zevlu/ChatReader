@@ -29,6 +29,8 @@ android {
         // 程式裡用 BuildConfig.IAI_BASE、BuildConfig.IAI_KEY 讀取
         buildConfigField("String", "IAI_BASE", "\"${localProp("IAI_BASE")}\"")
         buildConfigField("String", "IAI_KEY", "\"${localProp("IAI_KEY")}\"")
+        // 選填：iAI Hub 的模型名稱，空白 = 用 LlmClient 裡的預設 qwen3.8-flash-next
+        buildConfigField("String", "IAI_MODEL", "\"${localProp("IAI_MODEL")}\"")
         buildConfigField("String", "SYS1_URL", "\"${localProp("SYS1_URL")}\"")
         buildConfigField("String", "SYS1_KEY", "\"${localProp("SYS1_KEY")}\"")
     }

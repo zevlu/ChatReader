@@ -41,6 +41,12 @@ class ChatReaderService : AccessibilityService() {
         @Volatile var instance: ChatReaderService? = null
         @Volatile var lastSummary: String = "尚未讀取。請打開 Messenger 的任一聊天室。"
         var listener: ((String) -> Unit)? = null
+
+        /** 2026-12-07：交友大師「錄一段」（SessionRecorder）用來收 FB／IG 的捲動事件；平常是 null，drive 版不會用到 */
+        @Volatile var eventHook: ((AccessibilityEvent) -> Unit)? = null
+
+        /** 2026-12-10：交友大師「推薦列測試」（KeyboardProbe）用來收打字、鍵盤出現／收起的事件；跟 eventHook 分開，兩個功能不會互相蓋掉 */
+        @Volatile var keyboardHook: ((AccessibilityEvent) -> Unit)? = null
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -60,6 +66,7 @@ class ChatReaderService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event != null) { eventHook?.invoke(event); keyboardHook?.invoke(event) }
         if (event?.packageName?.toString() != MESSENGER) return
         // 畫面還在變動（打字、捲動、新訊息）就重新計時
         handler.removeCallbacks(dumpRunnable)

@@ -22,7 +22,7 @@ import kotlin.math.abs
  * 交友小精靈的常駐泡泡 🧚（浮在所有畫面上）
  *
  * 點一下 → 依照目前在哪個 App 跳出小選單：
- * - Messenger 聊天室：💬 幫我回／📋 聊天前小抄／📌 記下重點／🪞 聊完復盤
+ * - Messenger 聊天室：💬 幫我回／📋 聊天前小抄／📌 記下重點／🪞 聊完復盤／🧪 推薦列測試（2026-12-10，實驗用）
  * - Facebook（之後 Instagram）：🔍 看看這個人（記下名字、興趣、近況，給破冰話題）
  * - 其他地方：📒 打開記憶本
  * 拖曳：移到不會擋住畫面的位置
@@ -45,6 +45,7 @@ object FriendBubble {
     private var menu: LinearLayout? = null
     private var icon: TextView? = null
     private var wm: WindowManager? = null
+    private var lp: WindowManager.LayoutParams? = null   // 泡泡視窗的參數（setVisible 用 alpha 藏起來）
     private var savedX = -1
     private var savedY = -1
     private var working = false
@@ -66,6 +67,8 @@ object FriendBubble {
     // ───────────────────────── 點泡泡：跳出選單 ─────────────────────────
 
     private fun onTap() {
+        // 錄一段（實驗 B）進行中：點一下就停止
+        if (SessionRecorder.recording) { SessionRecorder.stop("已停止"); return }
         if (menu?.visibility == View.VISIBLE) { closeMenu(); return }
         if (MessengerAgent.busy || CompanionActions.busy) {
             say("還在處理中，稍等一下（長按泡泡可以停止）")
@@ -84,9 +87,13 @@ object FriendBubble {
                 "📋 聊天前小抄" to { CompanionActions.brief(service) },
                 "📌 記下重點" to { CompanionActions.remember(service) },
                 "🪞 聊完復盤" to { CompanionActions.debrief(service) },
+                (if (KeyboardProbe.running) "🧪 停止推薦列測試" else "🧪 推薦列測試（實驗用）") to {
+                    KeyboardProbe.toggle(service)
+                },
             )
             FACEBOOK, INSTAGRAM -> listOf(
                 "🔍 看看這個人" to { CompanionActions.scan(service) },
+                "⏺ 錄一段（實驗用，不呼叫 AI）" to { SessionRecorder.start(service) },
             )
             else -> listOf(
                 "📒 打開記憶本" to { openApp(service) },
@@ -100,6 +107,7 @@ object FriendBubble {
 
     private fun onLongPress() {
         closeMenu()
+        if (SessionRecorder.recording) { SessionRecorder.stop("已停止"); return }
         if (MessengerAgent.busy) {
             MessengerAgent.cancel()
             say("已停止")
@@ -158,6 +166,19 @@ object FriendBubble {
         main.postDelayed(watcher, 500)
     }
 
+    /** 錄一段進行中：紅色 ⏺；結束後回到平常的 🧚 */
+    fun setRecording(on: Boolean) {
+        if (!on) { setWorking(working); return }
+        val b = icon ?: return
+        b.text = "⏺"
+        val dp = b.resources.displayMetrics.density
+        b.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#FFD64545"))
+            setStroke((3 * dp).toInt(), Color.WHITE)
+        }
+    }
+
     /** 處理中 ⏳／平常 🧚 */
     fun setWorking(busy: Boolean) {
         working = busy
@@ -171,10 +192,25 @@ object FriendBubble {
         }
     }
 
-    /** 暫時藏起來（截圖、小精靈視窗打開時），不會改變「使用者要不要泡泡」的設定 */
+    /**
+     * 暫時藏起來（截圖、小精靈視窗打開時），不會改變「使用者要不要泡泡」的設定
+     *
+     * 2026-12-06：只把 root 設成 INVISIBLE，截圖裡還是會出現泡泡和提示文字
+     * （浮動視窗最外層不畫了，畫面上留著最後一格）。改成同時把視窗的 alpha 設成 0，
+     * 由系統合成畫面時直接變透明。
+     */
     fun setVisible(visible: Boolean) {
+        if (!visible) {
+            closeMenu()
+            main.removeCallbacks(hideCaption)
+            caption?.visibility = View.GONE
+        }
         root?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-        if (!visible) closeMenu()
+        val r = root; val p = lp; val w = wm
+        if (r != null && p != null && w != null) {
+            p.alpha = if (visible) 1f else 0f
+            runCatching { w.updateViewLayout(r, p) }
+        }
     }
 
     // ───────────────────────── 顯示與拖曳 ─────────────────────────
@@ -291,7 +327,7 @@ object FriendBubble {
 
         val ok = runCatching {
             w.addView(box, params)
-            wm = w; root = box; caption = cap; icon = btn; menu = menuBox
+            wm = w; lp = params; root = box; caption = cap; icon = btn; menu = menuBox
             setWorking(MessengerAgent.busy || CompanionActions.busy)
             true
         }.getOrDefault(false)
@@ -312,7 +348,7 @@ object FriendBubble {
         val r = root ?: return
         main.removeCallbacks(watcher)
         runCatching { wm?.removeView(r) }
-        root = null; caption = null; icon = null; menu = null; wm = null
+        root = null; caption = null; icon = null; menu = null; wm = null; lp = null
         onChange?.invoke()
     }
 }

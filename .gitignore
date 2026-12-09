@@ -29,3 +29,16 @@ local.properties
 # 給使用者看的報告、交接（連到家目錄的檔案，不要 commit）
 /notes/
 __pycache__/
+
+# 里程碑 1／實驗 A 的測試截圖與節點樹（帳號 B 的資料，不上傳）
+fb_dumps/
+# 實驗 A 的輸出（含測試截圖裁圖）
+tools/experiment_a/out/
+# 實驗 B「錄一段」拉回來的資料（帳號 B 的截圖）
+rec/
+# 實驗 B 的輸出
+tools/experiment_b/out/
+
+# 交友大師：舊的畫面資料、模型測試輸出（2026-12-10）
+fb_dumps_*/
+tools/iai_model_test_result.txt
