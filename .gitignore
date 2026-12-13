@@ -42,3 +42,5 @@ tools/experiment_b/out/
 # 交友大師：舊的畫面資料、模型測試輸出（2026-12-10）
 fb_dumps_*/
 tools/iai_model_test_result.txt
+
+tools/draft_test_result.txt

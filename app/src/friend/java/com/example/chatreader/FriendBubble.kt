@@ -22,7 +22,7 @@ import kotlin.math.abs
  * 交友小精靈的常駐泡泡 🧚（浮在所有畫面上）
  *
  * 點一下 → 依照目前在哪個 App 跳出小選單：
- * - Messenger 聊天室：💬 幫我回／📋 聊天前小抄／📌 記下重點／🪞 聊完復盤／🧪 推薦列測試（2026-12-10，實驗用）
+ * - Messenger 聊天室：💬 幫我回／📋 聊天前小抄／📌 記下重點／🪞 聊完復盤／✨ 推薦列開關（2026-12-10；可行性測試用的 KeyboardProbe 已從選單拿掉，程式留著）
  * - Facebook（之後 Instagram）：🔍 看看這個人（記下名字、興趣、近況，給破冰話題）
  * - 其他地方：📒 打開記憶本
  * 拖曳：移到不會擋住畫面的位置
@@ -87,8 +87,8 @@ object FriendBubble {
                 "📋 聊天前小抄" to { CompanionActions.brief(service) },
                 "📌 記下重點" to { CompanionActions.remember(service) },
                 "🪞 聊完復盤" to { CompanionActions.debrief(service) },
-                (if (KeyboardProbe.running) "🧪 停止推薦列測試" else "🧪 推薦列測試（實驗用）") to {
-                    KeyboardProbe.toggle(service)
+                (if (SuggestStrip.running) "✨ 關閉推薦列" else "✨ 開啟推薦列") to {
+                    SuggestStrip.toggle(service)
                 },
             )
             FACEBOOK, INSTAGRAM -> listOf(
