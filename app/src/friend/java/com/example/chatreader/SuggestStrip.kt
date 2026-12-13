@@ -116,7 +116,7 @@ object SuggestStrip {
         val snap = MessengerParser.parse(root, width)
         val chatText = snap.messages.joinToString("\n") { "${it.speaker}：${it.text}" }
         val my = ++seq
-        showLoading()
+        showLoading(d)
         Log.i(TAG, "問 AI：草稿「$d」，聊天 ${snap.messages.size} 則，對象=${snap.partnerName}")
         Thread {
             val t0 = SystemClock.elapsedRealtime()
@@ -195,9 +195,10 @@ object SuggestStrip {
         place()
     }
 
-    private fun showLoading() {
+    /** 「想一下…」也記住是哪個草稿的：等 AI 時使用者清空、送出或改字，就跟建議一樣馬上收掉（12/14 修：之前會卡住） */
+    private fun showLoading(d: String) {
         if (box == null) return
-        shownFor = null
+        shownFor = d
         setChips(listOf(chip("✨ 想一下…", "#C06A4BC4", null)))
     }
 

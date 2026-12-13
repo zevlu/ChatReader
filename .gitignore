@@ -44,3 +44,8 @@ fb_dumps_*/
 tools/iai_model_test_result.txt
 
 tools/draft_test_result.txt
+
+# 推薦列盲測輸出（tools/draft_test.ps1 -Compare）、政大語料下載檔（2026-12-14）
+tools/draft_blind.txt
+tools/draft_blind_key.txt
+TaiwanMandarin.zip
