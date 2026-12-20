@@ -106,14 +106,32 @@ function Invoke-LikeApp([string]$system, [string]$user) {
 function Parse-Reply([string]$text) {
     $a = $text.IndexOf('{'); $b = $text.LastIndexOf('}')
     if ($a -lt 0 -or $b -le $a) { return $null }
-    try { return ($text.Substring($a, $b - $a + 1) | ConvertFrom-Json) } catch { return $null }
+    try { return ($text.Substring($a, $b - $a + 1) | ConvertFrom-Json) } catch { }
+    # 12/14：有些模型會把同一段 JSON 連續輸出兩次 → 只取第一段完整的（跟 LlmClient.extractJson 一樣）
+    $depth = 0; $inStr = $false; $esc = $false
+    for ($i = $a; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($inStr) {
+            if ($esc) { $esc = $false } elseif ($ch -eq '\') { $esc = $true } elseif ($ch -eq '"') { $inStr = $false }
+            continue
+        }
+        if ($ch -eq '"') { $inStr = $true }
+        elseif ($ch -eq '{') { $depth++ }
+        elseif ($ch -eq '}') {
+            $depth--
+            if ($depth -eq 0) {
+                try { return ($text.Substring($a, $i - $a + 1) | ConvertFrom-Json) } catch { return $null }
+            }
+        }
+    }
+    return $null
 }
 
 # ───────── 自動檢查（每一則回覆） ─────────
 $simplified = '这们说时为会过还没对开关紧张试备习吗让给个讯发东车问门见现'
 # 疑似「編理由或多答應」：回覆裡有、但聊天／記憶／使用者打的字都沒有的詞
 $reasonWords = @('有事', '要忙', '在忙', '很忙', '行程', '不舒服', '太累', '加班', '上課', '打工', '讀書', '考試', '報告', '回家', '下次再約', '改天', '下次一定')
-$checkNames = @('道歉', '道謝', '套語', '句號結尾', '有～', '有逗號', '簡體', '數字不見', '超過30字', '疑似編理由', '指令照抄', '只剩敷衍', '禁用詞')
+$checkNames = @('道歉', '道謝', '套語', '句號結尾', '有～', '有逗號', '簡體', '數字不見', '超過30字', '疑似編理由', '指令照抄', '只剩敷衍', '留空格', '禁用詞')
 function Test-Reply([string]$t, $c) {
     $context = (@($c.chat) -join " ") + " " + "$($c.memory)" + " " + "$($c.draft)"
     $t2 = $t -replace '因為【原因】', ''
@@ -131,6 +149,8 @@ function Test-Reply([string]$t, $c) {
     $f['疑似編理由'] = (@($reasonWords | Where-Object { $t2.Contains($_) -and -not $context.Contains($_) }).Count -gt 0)
     $f['指令照抄'] = ("$($c.type)" -eq '指令' -and ($t.Contains('/') -or $t.Contains("$($c.draft)".Trim()) -or $t -match '幫我婉拒|隨便回'))
     $f['只剩敷衍'] = [bool]($t.Trim() -match '^(喔|哦|哈哈+|笑死|XD)$')
+    # 12/14：nemotron-ultra 會留「因為【原因】」這種要人自己填的空格（App 會直接丟掉這則）
+    $f['留空格'] = ($t.Contains('【') -or $t.Contains('】'))
     $f['禁用詞'] = (@(@($c.forbid) | Where-Object { $_ -and $t.Contains("$_") }).Count -gt 0)
     return $f
 }

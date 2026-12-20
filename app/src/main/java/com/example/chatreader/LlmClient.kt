@@ -5,6 +5,7 @@ import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -188,7 +189,16 @@ object LlmClient {
         return try {
             JSONObject(content.substring(start, end + 1))
         } catch (e: Exception) {
-            throw LlmException("AI 回覆格式錯誤：${e.message}")
+            // 2026-12-14：有些模型（eric49 的 nemotron-3-ultra）會把同一段 JSON 連續輸出兩次，
+            // 「第一個 { 到最後一個 }」就解析不了 → 改成只讀第一段完整的 JSON（JSONTokener 讀完一個值就停）
+            try {
+                JSONTokener(content.substring(start)).nextValue() as? JSONObject
+                    ?: throw LlmException("AI 回覆格式錯誤：${e.message}")
+            } catch (e2: LlmException) {
+                throw e2
+            } catch (e2: Exception) {
+                throw LlmException("AI 回覆格式錯誤：${e.message}")
+            }
         }
     }
 }

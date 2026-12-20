@@ -147,6 +147,11 @@ object SuggestStrip {
             gravity = Gravity.START
             visibility = View.GONE
         }
+        // 12/14：建議換行變兩行時，量到的高度跟實際畫出來的不一樣，最下面那顆會蓋住輸入框
+        // → 實際排版後高度一變就重新定位（place 會改用實際高度）
+        v.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) place()
+        }
         val params = WindowManager.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -300,12 +305,16 @@ object SuggestStrip {
         if (b.visibility != View.VISIBLE) b.visibility = View.VISIBLE
         val edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
         val anchor = edit?.let { n -> Rect().also { n.getBoundsInScreen(it) }.top } ?: kb
-        val screenW = b.resources.displayMetrics.widthPixels
-        b.measure(
-            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
-        val y = (anchor - b.measuredHeight - (6 * dp).toInt()).coerceAtLeast(0)
+        // 已經排版好就用實際高度；剛換內容、還沒排版才先用量的（排版後 OnLayoutChange 會再叫一次 place 修正）
+        val h = if (b.isLaidOut && !b.isLayoutRequested) b.height else {
+            val screenW = b.resources.displayMetrics.widthPixels
+            b.measure(
+                View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            b.measuredHeight
+        }
+        val y = (anchor - h - (6 * dp).toInt()).coerceAtLeast(0)
         if (y != p.y) {
             p.y = y
             runCatching { wm?.updateViewLayout(b, p) }

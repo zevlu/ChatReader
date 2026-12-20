@@ -135,6 +135,11 @@ object DraftExpander {
             val r = arr.optJSONObject(i) ?: continue
             val style = r.optString("style").trim()
             val text = r.optString("text").trim()
+            // 2026-12-14：nemotron-ultra 偶爾留「因為【原因】」這種空格要人自己填，這種句子不能直接送，丟掉
+            if (text.contains('【') || text.contains('】')) {
+                Log.i(TAG, "丟掉有空格的建議：$text")
+                continue
+            }
             if (text.isEmpty() || style in byStyle || !seenText.add(text)) continue
             byStyle[style] = ReplyOption(style, text, "")
         }
