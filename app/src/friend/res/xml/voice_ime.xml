@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  B1（2026-12-23）：交友大師語音鍵盤的輸入法設定
+  位置：app/src/friend/res/xml/voice_ime.xml
+-->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+    <subtype
+        android:label="交友大師 語音"
+        android:imeSubtypeLocale="zh_TW"
+        android:imeSubtypeMode="keyboard" />
+</input-method>
