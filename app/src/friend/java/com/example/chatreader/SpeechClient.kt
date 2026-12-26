@@ -120,6 +120,10 @@ class WavRecorder {
     @Volatile var peak = 0
         private set
 
+    /** 12/24：最近 0.1 秒的音量（0～32767），給鍵盤的透鏡跟著音量動。 */
+    @Volatile var level = 0
+        private set
+
     @SuppressLint("MissingPermission")
     fun start() {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -142,12 +146,15 @@ class WavRecorder {
                 if (n > 0) {
                     synchronized(pcm) { pcm.write(buf, 0, n) }
                     var i = 0
+                    var chunk = 0
                     while (i + 1 < n) {
                         val s = (buf[i].toInt() and 0xFF) or (buf[i + 1].toInt() shl 8)
                         val v = Math.abs(s.toShort().toInt())
                         if (v > peak) peak = v
+                        if (v > chunk) chunk = v
                         i += 2
                     }
+                    level = chunk
                 }
             }
         }.also { it.start() }

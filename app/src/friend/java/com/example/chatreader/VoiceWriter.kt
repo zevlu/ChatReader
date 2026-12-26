@@ -29,6 +29,8 @@ object VoiceWriter {
     private val DICTIONARY = listOf(
         Regex("(?i)(trader|trade|chett|chet|chad|chat|chap|雀特|恰特|查特|切特|洽特)\\s*[-、,，]?\\s*g\\s*[pv]\\s*t") to "ChatGPT",
         Regex("(?i)(?<![A-Za-z])notion(?![A-Za-z])") to "Notion",
+        // 12/24：「委婉一點」常被聽成微晚、微軟、回晚…（後面接「一點／一些」才換，避免誤換真的「微軟」）
+        Regex("(微晚|微軟|微软|回晚|偉晚|伟晚|委晚|微婉|威婉|維晚|维晚|微歪|微彎|微弯)(?=\\s*(一點|一点|一些|點|点))") to "委婉",
     )
 
     fun applyDictionary(t: String): String =
@@ -55,16 +57,61 @@ object VoiceWriter {
 5. 不要編造使用者沒說的事：不要自己加理由（例如「那天有事」「已經有安排」），不要假設對方是一群人（不要寫「你們」，除非使用者說了）。
 6. 英文、數字、時間、名字照抄；時間聽不清楚（例如「娘點」）就照原文，不可以改成別的時間。
 7. 句尾不要加句號。
+8. 如果有給【聊天】（「對方：」是對方說的，「我：」是使用者說的）：
+   - **只回應【現在要回的訊息】這一則**；更早的訊息只當背景，不要一起回答，也不要一起答應。
+   - 訊息裡要提到這一則的主題（例如專題、電影、投影片），讓對方知道你在回哪件事。
+   - 答應、拒絕、提問都只能照使用者說的；使用者只說「好」，就只答應這一則，**不可以替他答應其他事**。
+   - 原文裡聽不懂或不合理的詞（語音辨識的錯字），忽略它，不要把它變成新的請求、時間或理由。
+   - 只能用聊天和使用者說的話裡有的事，不要編。
+   沒有【聊天】就只依使用者說的話寫。
+9. 原文是語音辨識的結果，常有錯字。原文不通順、或跟聊天對不上時（例如對方約看電影，原文卻說「不能吃」），以聊天的事為準，**只表達使用者的態度**（可以／不行／要問什麼），寧可寫短一點。**絕對不要補原文和聊天都沒有的細節**（例如「太油膩」「那天有事」「已經有安排」）。
 
 例子：
-原文：跟他說週四可以，但問他能不能改到兩點
-訊息：週四可以喔，不過能改到兩點嗎？
+原文：跟她說明天可以，但我會晚半小時
+訊息：明天可以喔，不過我會晚半小時到
 
-原文：幫我跟她說我不能去，委婉一點
-訊息：這次可能沒辦法去欸，謝謝你約我
+原文：幫我跟他說我今天會晚點回訊息
+訊息：我今天會晚點回你訊息喔
 
 原文：問他明天幾點到
 訊息：你明天幾點到？
+
+【聊天】
+對方：明天中午要不要一起吃飯？
+對方：你報告的投影片做好了嗎？
+【現在要回的訊息】
+對方：你報告的投影片做好了嗎？
+原文：說還沒，明天給他
+訊息：投影片還沒好，明天給你
+
+【聊天】
+對方：明天要不要一起去爬山？
+【現在要回的訊息】
+對方：明天要不要一起去爬山？
+原文：說我不能吃，回晚一點
+訊息：明天爬山我可能沒辦法欸，不好意思
+
+【聊天】
+對方：明天晚上要不要一起去唱歌？
+【現在要回的訊息】
+對方：明天晚上要不要一起去唱歌？
+原文：說我不能去，委婉一點
+訊息：明天唱歌我可能沒辦法欸，謝謝你約我
+
+【聊天】
+對方：禮拜五晚上開會可以嗎？
+【現在要回的訊息】
+對方：禮拜五晚上開會可以嗎？
+原文：跟他說可以，但問能不能早一點
+訊息：禮拜五開會可以喔，不過能早一點嗎？
+
+【聊天】
+對方：投影片我改好了
+對方：晚上要不要一起打球？
+【現在要回的訊息】
+對方：晚上要不要一起打球？
+原文：好
+訊息：好啊，晚上打球
 
 只輸出訊息本身，不要加「訊息：」、引號或說明。"""
 
@@ -73,7 +120,10 @@ object VoiceWriter {
 很短的回應用聊天常見的說法：例如「好」→ OK、「好啊」→ Sure、「謝謝」→ Thanks。
 只輸出英文翻譯，不要加引號或說明。"""
 
-    fun process(mode: VoiceMode, raw: String): String {
+    /**
+     * chat = 無障礙讀到的 Messenger 聊天（「對方：…」「我：…」一行一則），只有幫我寫會用；空字串＝沒有上下文。
+     */
+    fun process(mode: VoiceMode, raw: String, chat: String = ""): String {
         val text = applyDictionary(raw.trim())
         if (text.isEmpty()) throw LlmException("沒有聽到內容，請再說一次")
         val system = when (mode) {
@@ -81,11 +131,25 @@ object VoiceWriter {
             VoiceMode.WRITE -> WRITE_SYSTEM
             VoiceMode.ENGLISH -> ENGLISH_SYSTEM
         }
-        val out = LlmClient.chat(system, "語音辨識的原文：$text", temperature = 0.3)
+        val user = if (mode == VoiceMode.WRITE && chat.isNotBlank()) buildWithChat(chat, text) else "語音辨識的原文：$text"
+        val out = LlmClient.chat(system, user, temperature = 0.3)
         val cleaned = applyDictionary(clean(out))
         Log.i(TAG, "[${mode.label}] $text → $cleaned")
         if (cleaned.isEmpty()) throw LlmException("AI 沒有回傳內容")
         return cleaned
+    }
+
+    /** B3（12/24）：最近 12 行＋【現在要回的訊息】（只有對方最新那一則）＋原文 */
+    private fun buildWithChat(chat: String, said: String): String {
+        val lines = chat.lines().filter { it.isNotBlank() }.takeLast(12)
+        val sb = StringBuilder("【聊天】\n").append(lines.joinToString("\n"))
+        // 12/24 實測：對方連傳兩則（專題、電影）都放進來，小模型會兩則一起回、一起答應 → 只放對方最新那一則
+        val lastThem = lines.indexOfLast { it.startsWith("對方：") }
+        if (lastThem >= 0) {
+            sb.append("\n【現在要回的訊息】\n").append(lines[lastThem])
+        }
+        sb.append("\n原文：").append(said)
+        return sb.toString()
     }
 
     /**

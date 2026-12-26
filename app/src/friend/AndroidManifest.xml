@@ -4,6 +4,7 @@
   建置時會自動和 app/src/main/AndroidManifest.xml 合併，main 那份不用改。
   交友小精靈（2026-10-29）：通知、鬧鐘、開機重排、小精靈對話框
   B1 語音鍵盤（2026-12-23）：麥克風權限、VoiceIme 輸入法、MicPermissionActivity
+  B5 iOS 模擬（2026-12-24）：讀取相片權限（讀截圖）
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -18,6 +19,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- B1：語音鍵盤要錄音 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- B5（12/24）：iOS 模擬的「讀截圖」要讀相簿最新一張截圖（Android 13 起是 READ_MEDIA_IMAGES） -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <!-- Android 11 以上要宣告才找得到這些 App（打開 Facebook 按鈕用） -->
     <queries>
@@ -65,7 +71,7 @@
                 android:resource="@xml/voice_ime" />
         </service>
 
-        <!-- B1：輸入法不能自己問權限，用這個透明畫面問麥克風 -->
+        <!-- B1：輸入法不能自己問權限，用這個透明畫面問麥克風；B5 也用它問讀取相片 -->
         <activity
             android:name="com.example.chatreader.MicPermissionActivity"
             android:exported="false"
